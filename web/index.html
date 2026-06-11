@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a1423">
+<title>カバンバトル - Backpack Brawl</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ タイトル画面 ============ -->
+<div id="screen-title" class="screen active">
+  <div class="title-box">
+    <div class="title-logo">🎒</div>
+    <h1>カバンバトル</h1>
+    <p class="subtitle">アイテムを詰めて、自動で戦え!</p>
+    <button id="btn-start" class="btn btn-big btn-primary">ゲームスタート</button>
+    <button id="btn-howto" class="btn btn-big">遊び方</button>
+  </div>
+  <div id="howto" class="howto hidden">
+    <h2>遊び方</h2>
+    <ul>
+      <li>🛒 <b>準備フェーズ</b>:ゴールドでアイテムを買って、カバンの中に配置しよう。</li>
+      <li>👜 <b>バッグ</b>を置いたマスにだけ、武器や防具を置けるよ。</li>
+      <li>🔄 アイテムをタップで選択 →「回転」ボタンで回転。ドラッグ中は <b>Rキー</b> か <b>もう1本の指でタップ</b> でも回転。</li>
+      <li>✨ <b>シナジー</b>:砥石や手袋などは「隣接」する武器・防具を強化する!配置が勝負のカギ。</li>
+      <li>⚔️ <b>バトル</b>は自動で進行。武器はクールダウンごとに攻撃する。</li>
+      <li>🏆 <b>10勝で優勝!</b> ただし <b>3敗</b> するとゲームオーバー…。</li>
+      <li>💰 不要なアイテムはショップへドラッグして売却できる。</li>
+    </ul>
+    <button id="btn-howto-close" class="btn">とじる</button>
+  </div>
+</div>
+
+<!-- ============ 準備フェーズ ============ -->
+<div id="screen-prep" class="screen">
+  <div class="topbar">
+    <span class="stat" id="ui-round">ラウンド 1</span>
+    <span class="stat" id="ui-lives">❤️ 3</span>
+    <span class="stat" id="ui-wins">🏆 0</span>
+    <span class="stat gold" id="ui-gold">💰 12</span>
+  </div>
+
+  <div class="prep-main">
+    <div id="grid-wrap">
+      <div id="grid"></div>
+    </div>
+
+    <div id="info-bar">
+      <div id="info-text">アイテムをタップすると詳細を表示</div>
+      <div id="info-actions" class="hidden">
+        <button id="btn-rotate" class="btn btn-small">🔄 回転</button>
+        <button id="btn-sell" class="btn btn-small btn-danger">💰 売却</button>
+      </div>
+    </div>
+
+    <div id="summary-bar"></div>
+
+    <div id="shop">
+      <div class="shop-head">
+        <span>🛒 ショップ</span>
+        <span id="sell-hint">(ここにドラッグで売却)</span>
+        <button id="btn-reroll" class="btn btn-small">🎲 更新 1G</button>
+      </div>
+      <div id="shop-items"></div>
+    </div>
+
+    <button id="btn-fight" class="btn btn-big btn-primary">⚔️ 戦闘開始!</button>
+  </div>
+</div>
+
+<!-- ============ バトル画面 ============ -->
+<div id="screen-battle" class="screen">
+  <div class="battle-arena">
+    <div class="fighter" id="fighter-p">
+      <div class="fighter-name">🧑 あなた</div>
+      <div class="bar hp-bar"><div class="bar-fill hp-fill" id="p-hp-fill"></div><span class="bar-text" id="p-hp-text"></span></div>
+      <div class="bar armor-bar"><div class="bar-fill armor-fill" id="p-armor-fill"></div><span class="bar-text" id="p-armor-text"></span></div>
+      <div class="status-row" id="p-status"></div>
+      <div class="item-chips" id="p-items"></div>
+      <div class="float-layer" id="p-floats"></div>
+    </div>
+    <div class="vs">VS</div>
+    <div class="fighter" id="fighter-e">
+      <div class="fighter-name" id="e-name">👹 てき</div>
+      <div class="bar hp-bar"><div class="bar-fill hp-fill" id="e-hp-fill"></div><span class="bar-text" id="e-hp-text"></span></div>
+      <div class="bar armor-bar"><div class="bar-fill armor-fill" id="e-armor-fill"></div><span class="bar-text" id="e-armor-text"></span></div>
+      <div class="status-row" id="e-status"></div>
+      <div class="item-chips" id="e-items"></div>
+      <div class="float-layer" id="e-floats"></div>
+    </div>
+  </div>
+  <div class="battle-controls">
+    <span id="battle-time">0.0s</span>
+    <button id="btn-speed" class="btn btn-small">▶️ x1</button>
+    <button id="btn-skip" class="btn btn-small">⏭ スキップ</button>
+  </div>
+  <div id="battle-log"></div>
+</div>
+
+<!-- ============ リザルト画面 ============ -->
+<div id="screen-result" class="screen">
+  <div class="result-box">
+    <div id="result-emoji">⚔️</div>
+    <h1 id="result-title">勝利!</h1>
+    <p id="result-detail"></p>
+    <button id="btn-next" class="btn btn-big btn-primary">次のラウンドへ</button>
+    <button id="btn-restart" class="btn btn-big hidden">もう一度あそぶ</button>
+  </div>
+</div>
+
+<div id="drag-ghost" class="hidden"></div>
+
+<script src="game.js"></script>
+</body>
+</html>
