@@ -231,6 +231,198 @@ const MAPS = [
     ] },
 ];
 
+/* ============ 探索マップレイアウト(トップダウン) ============ */
+// 固定デザイン。記号: #=壁 .=床 S=スタート E=脱出 L=物資 R=レア物資 e=敵 K=エリート
+const MAP_LAYOUTS = {
+  warehouse: [
+    '####################################',
+    '#S........#....L...#...........e..##',
+    '#.........#........#....######....##',
+    '#...##....#...e....#....#L...#....##',
+    '#...##....#####.####....#....#....##',
+    '#.........#........#....##.###....##',
+    '#....e....#..L.....#..............##',
+    '#.........#........#......e.....L.##',
+    '##.####.###.....####.###########.###',
+    '#..........e........#..........#..##',
+    '#..####...........L.#..L...R...#..##',
+    '#..#..#...####......#..........#.E##',
+    '#...L.#...#..#......##.#######.#..##',
+    '#..#..#...#..#..e......#......##..##',
+    '#..####...####.........#..K.......##',
+    '#...............####...#......#.L.##',
+    '#...L......e....#..#...#.R....#...##',
+    '#................L.#...########...##',
+    '####.#########.....#..............##',
+    '#..................#....e.....##..##',
+    '#...e....######....#..........##..##',
+    '#........#....#....##.####........##',
+    '#..L.....#.L............#....L....##',
+    '#........#....#....e....#.........##',
+    '#E.......#....#.........#......E..##',
+    '####################################',
+  ],
+  forest: [
+    '######################################',
+    '#....##....#...........##.......E...##',
+    '#.....#........L...........##.......##',
+    '#..........##......e......###...L...##',
+    '#...L......###..........R..#........##',
+    '#............#......###.........e...##',
+    '#..##........#..K...###.....##......##',
+    '#..###....e.....R....#......##......##',
+    '#...##...............#..............##',
+    '#.........###........#....L....##...##',
+    '#....e....###....e...........###....##',
+    '#..........#.................###..L.##',
+    '#...L...........##..........#.......##',
+    '#.....##.......####....e....#.......##',
+    '#.....##.......###...........e......##',
+    '#..........L....#...................##',
+    '#..e.................##....L....##..##',
+    '#...........e.......###.........##..##',
+    '#...##..........L...##...e..........##',
+    '#..###......##.......#.........##...##',
+    '#...#......####......#....L...###...##',
+    '#..........###.....................###',
+    '#...L........#......e.....##......####',
+    '#......e..............L...##.......###',
+    '#..........##.......................##',
+    '#.....S....###...........e......E...##',
+    '#..........##.......................##',
+    '######################################',
+  ],
+  military: [
+    '######################################',
+    '#E...........#..........#.....L....E##',
+    '#......e.....#....e......#..........##',
+    '#...L........#...........#....e.....##',
+    '#............#...L.......#..........##',
+    '#..####......#......######......L...##',
+    '#..#.........#......#....#..........##',
+    '#..#..e......##..####.R..#.....##...##',
+    '#..#..............#......#.....##...##',
+    '#..####...####....#..K...###.....e..##',
+    '#.........#..#....#......L.#........##',
+    '#....L.....R.#....##..##.###....L...##',
+    '#.........#..#.........#............##',
+    '#..e......####.....e...#......e.....##',
+    '#.....................##......###...##',
+    '#...####....L....###...........##...##',
+    '#...#..#.........###....L...........##',
+    '#...#..#....e........................#',
+    '#...####.........e........####....L.##',
+    '#..........L.............##..#......##',
+    '#...e..........####......#...#..e...##',
+    '#..............#..#......#.L.#......##',
+    '#...L......e...#L.#......#...##.....##',
+    '#..............#.##......##.........##',
+    '#.....................e..........e..##',
+    '#..S.........L......................##',
+    '######################################',
+  ],
+};
+
+// レイアウトを解析して座標リストへ
+function parseLayout(mapId) {
+  const rows = MAP_LAYOUTS[mapId];
+  const h = rows.length, w = rows[0].length;
+  const out = { w, h, walls: rows.map(r => r.split('').map(ch => ch === '#')), spawn: null,
+    exits: [], lootSpots: [], rareSpots: [], enemySpots: [], eliteSpot: null };
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      const ch = rows[r][c];
+      const p = { x: c + 0.5, y: r + 0.5 };
+      if (ch === 'S') out.spawn = p;
+      else if (ch === 'E') out.exits.push(p);
+      else if (ch === 'L') out.lootSpots.push(p);
+      else if (ch === 'R') out.rareSpots.push(p);
+      else if (ch === 'e') out.enemySpots.push(p);
+      else if (ch === 'K') out.eliteSpot = p;
+    }
+  }
+  return out;
+}
+
+function isWallAt(layout, x, y) {
+  const c = Math.floor(x), r = Math.floor(y);
+  if (r < 0 || c < 0 || r >= layout.h || c >= layout.w) return true;
+  return layout.walls[r][c];
+}
+
+// 視線が通るか(壁でさえぎられないか)
+function losClear(layout, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  const steps = Math.max(1, Math.ceil(dist / 0.2));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (isWallAt(layout, x0 + dx * t, y0 + dy * t)) return false;
+  }
+  return true;
+}
+
+// レア寄りのルート(重みを平坦化してレア品を出やすく)
+function rollLootRare(map, n) {
+  const pairs = map.loot.map(([id, w]) => [id, Math.pow(w, 0.45)]);
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(pickWeighted(pairs));
+  return out;
+}
+
+// 探索インスタンスを生成(湧きの有無はランダム、場所は固定)
+// grave: { x, y, items } 前回死亡時の墓標
+function genExplore(map, grave) {
+  const L = parseLayout(map.id);
+  let maxD = 1;
+  const allSpots = L.lootSpots.concat(L.rareSpots, L.enemySpots, L.exits, L.eliteSpot ? [L.eliteSpot] : []);
+  for (const p of allSpots) maxD = Math.max(maxD, Math.hypot(p.x - L.spawn.x, p.y - L.spawn.y));
+  const zoneAt = (x, y) =>
+    clamp(1 + Math.floor(Math.hypot(x - L.spawn.x, y - L.spawn.y) / (maxD / map.depth + 1e-9)), 1, map.depth);
+
+  const containers = [];
+  for (const p of L.lootSpots) {
+    if (Math.random() < 0.62) {
+      containers.push({ x: p.x, y: p.y, kind: 'box', items: rollLoot(map, 1 + (Math.random() < 0.45 ? 1 : 0)) });
+    }
+  }
+  for (const p of L.rareSpots) {
+    if (Math.random() < 0.78) {
+      containers.push({ x: p.x, y: p.y, kind: 'rare', items: rollLootRare(map, 2 + (Math.random() < 0.5 ? 1 : 0)) });
+    }
+  }
+  if (grave && grave.items && grave.items.length) {
+    containers.push({ x: grave.x, y: grave.y, kind: 'grave', items: grave.items.slice() });
+  }
+
+  const enemies = [];
+  for (const p of L.enemySpots) {
+    if (Math.random() < 0.72) {
+      enemies.push({ id: pick(map.enemies), x: p.x, y: p.y, hx: p.x, hy: p.y,
+        zone: zoneAt(p.x, p.y), alive: true, elite: false, cool: 0 });
+    }
+  }
+  if (L.eliteSpot) {
+    enemies.push({ id: map.elite, x: L.eliteSpot.x, y: L.eliteSpot.y, hx: L.eliteSpot.x, hy: L.eliteSpot.y,
+      zone: map.depth, alive: true, elite: true, cool: 0 });
+  }
+
+  return {
+    mapId: map.id,
+    player: { x: L.spawn.x, y: L.spawn.y },
+    spawn: { x: L.spawn.x, y: L.spawn.y },
+    maxD,
+    exits: L.exits.map(p => ({ x: p.x, y: p.y })),
+    containers, enemies,
+  };
+}
+
+// 現在地の危険ゾーン(1..depth)。HUD表示と敵スケーリングに使う
+function zoneOfPos(explore, depth, x, y) {
+  const d = Math.hypot(x - explore.spawn.x, y - explore.spawn.y);
+  return clamp(1 + Math.floor(d / (explore.maxD / depth + 1e-9)), 1, depth);
+}
+
 /* ============ レイドイベント ============ */
 const RAID_EVENTS = [
   { id: 'spring',  icon: '⛲', name: '澄んだ湧き水', text: 'きれいな水で傷を洗った。HPが30回復!', heal: 30, w: 3 },
@@ -744,6 +936,7 @@ if (typeof module !== 'undefined' && module.exports) {
     makeEnemy, simulateBattle,
     newMarket, tickMarket, priceOf, sellValueOf, pushPressure, fxRateOf, changePct,
     genChoices, rollLoot, lootNodeCount, battleDropCount, deathSplit,
+    MAP_LAYOUTS, parseLayout, isWallAt, losClear, rollLootRare, genExplore, zoneOfPos,
     pickWeighted, shuffle,
   };
 }

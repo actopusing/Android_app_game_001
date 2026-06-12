@@ -24,9 +24,10 @@
     <ul>
       <li>🎒 <b>出撃準備</b>:倉庫のアイテムをカバンにドラッグして配置。<b>バッグ</b>のマスにだけ装備を置ける。</li>
       <li>✨ <b>シナジー</b>:砥石・スコープなどは「隣接」する武器・防具を強化。配置が勝負のカギ!</li>
-      <li>🧭 <b>レイド</b>:マップを選んで出撃。進む先を選びながら奥へ。戦闘は自動で進む。</li>
-      <li>🚪 拾った物資はカバンに入れて<b>脱出ポイント</b>から持ち帰る。深く潜るほど敵は強く、物資は豪華に。</li>
-      <li>☠️ <b>死ぬと</b>カバンの中身をその場に落とす(🪦墓標)。同じマップに行けば回収できる。<b>セーフポーチ</b>の上のアイテムだけは失わない。</li>
+      <li>🧭 <b>レイド</b>:マップを選んで出撃。<b>左下のスティック</b>で自由に動いて探索(PCはWASD)。📦に近づいて「あさる」で物資を回収。</li>
+      <li>👁️ 敵は<b>視野(光るコーン)</b>でこちらを発見すると追いかけてくる。捕まると戦闘(自動)。壁に隠れてやり過ごすのも手。</li>
+      <li>🚪 拾った物資はカバンに入れて<b>脱出ゾーン(緑の円)</b>に数秒立つと持ち帰れる。スタートから遠いほど敵は強く、物資は豪華に。</li>
+      <li>☠️ <b>死ぬと</b>カバンの中身をその場に落とす(🪦墓標)。同じマップの同じ場所に行けば回収できる。<b>セーフポーチ</b>の上のアイテムだけは失わない。</li>
       <li>🏪 <b>マーケット</b>:持ち帰った戦利品を売って稼ごう。価格は需要と供給で毎日変動!ニュースを読んで安く買い、高く売れ。</li>
       <li>💱 <b>両替</b>:通貨は₽・$・€の3種類。為替レートも毎日動くので、為替で儲けることも。</li>
       <li>🎫 最終目標は<b>脱出チケット</b>の購入。大金を貯めてダッコフから脱出しよう!</li>
@@ -96,19 +97,36 @@
   </div>
 </div>
 
-<!-- ============ レイド画面 ============ -->
+<!-- ============ レイド画面(トップダウン探索) ============ -->
 <div id="screen-raid" class="screen">
   <div class="topbar">
     <span class="stat" id="raid-name">🏚️ 廃倉庫街</span>
-    <span class="stat" id="raid-depth">🧭 深度 1/6</span>
+    <span class="stat" id="raid-zone">☠️ ゾーン 1</span>
     <span class="stat" id="raid-day">📅 1日目</span>
   </div>
   <div id="raid-hp" class="bar hp-bar">
     <div class="bar-fill hp-fill" id="raid-hp-fill"></div>
     <span class="bar-text" id="raid-hp-text"></span>
   </div>
-  <div class="raid-main">
-    <div id="raid-stage"></div>
+  <div id="explore-wrap">
+    <canvas id="explore-canvas"></canvas>
+    <canvas id="explore-minimap"></canvas>
+    <div id="joy-zone">
+      <div id="joy-base"><div id="joy-knob"></div></div>
+    </div>
+    <button id="btn-interact" class="btn hidden">📦 あさる</button>
+    <button id="btn-bag-toggle" class="btn">🎒</button>
+    <div id="extract-bar" class="hidden">
+      <div id="extract-fill"></div><span>🚪 脱出中…</span>
+    </div>
+  </div>
+  <!-- 漁り/カバン整理オーバーレイ -->
+  <div id="raid-overlay" class="hidden">
+    <div class="overlay-head">
+      <span id="overlay-title">📦 木箱</span>
+      <button id="btn-overlay-close" class="btn btn-small">✓ とじる</button>
+    </div>
+    <div id="raid-tray" class="tray"></div>
     <div id="pack-slot-raid"></div>
   </div>
 </div>
@@ -156,6 +174,7 @@
 <div id="toast"></div>
 
 <script src="engine.js"></script>
+<script src="explore.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

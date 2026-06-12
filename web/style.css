@@ -341,59 +341,132 @@ html, body {
 .fx-btn small { color: var(--dim); font-size: 10px; }
 
 /* ====== レイド ====== */
-#screen-raid { justify-content: flex-start; }
+#screen-raid { justify-content: flex-start; overflow: hidden; }
 #raid-hp {
   width: calc(100% - 16px);
   max-width: 544px;
   margin-top: 8px;
   height: 22px;
 }
-.raid-main {
+/* ---- トップダウン探索 ---- */
+#explore-wrap {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  margin-top: 6px;
+  overflow: hidden;
+  touch-action: none;
+}
+#explore-canvas { position: absolute; inset: 0; display: block; }
+#explore-minimap {
+  position: absolute;
+  top: 8px; right: 8px;
+  border: 1px solid #ffffff33;
+  border-radius: 6px;
+  opacity: .9;
+  pointer-events: none;
+}
+#joy-zone {
+  position: absolute;
+  left: 0; bottom: 0;
+  width: 55%; height: 55%;
+  touch-action: none;
+}
+#joy-base {
+  position: absolute;
+  left: 70px; bottom: 70px;
+  width: 96px; height: 96px;
+  margin-left: -48px; margin-bottom: -48px;
+  border-radius: 50%;
+  background: #ffffff14;
+  border: 2px solid #ffffff2e;
+  opacity: .55;
+  pointer-events: none;
+}
+#joy-base.on { opacity: .9; }
+#joy-knob {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  background: #ffffff42;
+  border: 2px solid #ffffff66;
+  transform: translate(-50%, -50%);
+}
+#btn-interact {
+  position: absolute;
+  right: 14px; bottom: 86px;
+  font-size: 15px;
+  padding: 14px 18px;
+  border-radius: 30px;
+  border-color: var(--gold);
+  background: #3a2f1bee;
+  z-index: 5;
+}
+#btn-bag-toggle {
+  position: absolute;
+  right: 14px; bottom: 18px;
+  font-size: 20px;
+  padding: 12px 16px;
+  border-radius: 30px;
+  background: #241d30ee;
+  z-index: 5;
+}
+#extract-bar {
+  position: absolute;
+  left: 50%; top: 18%;
+  transform: translateX(-50%);
+  width: 220px; height: 28px;
+  background: #0008;
+  border: 2px solid var(--green);
+  border-radius: 14px;
+  overflow: hidden;
+}
+#extract-bar span {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: bold;
+}
+#extract-fill {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: 0%;
+  background: #2e9c5acc;
+  transition: width .1s linear;
+}
+
+/* ---- 漁り/カバンオーバーレイ ---- */
+#raid-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #0d0a12e6;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 8px;
+  padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+#raid-overlay.hidden { display: none; }
+.overlay-head {
   width: 100%;
   max-width: 560px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  font-weight: bold;
 }
-#raid-stage { width: 100%; }
-.stage-title { text-align: center; font-size: 15px; font-weight: bold; margin-bottom: 8px; }
-.choice-cards { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-.choice-card {
-  flex: 1;
-  min-width: 100px;
-  max-width: 160px;
+#raid-tray {
+  width: 100%;
+  max-width: 560px;
   background: var(--panel);
-  border: 2px solid var(--border);
-  border-radius: 12px;
-  padding: 12px 6px;
-  text-align: center;
-  cursor: pointer;
-  transition: transform .08s;
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  padding: 6px;
 }
-.choice-card:active { transform: scale(.95); }
-.choice-card .c-icon { font-size: 36px; }
-.choice-card .c-label { font-size: 13px; font-weight: bold; margin-top: 4px; }
-.choice-card .c-sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
-.choice-card.c-elite { border-color: var(--red); }
-.choice-card.c-exit { border-color: var(--green); }
-.choice-card.c-grave { border-color: var(--gold); }
-
-.after-text {
-  background: var(--panel);
-  border: 2px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 13.5px;
-  line-height: 1.6;
-  text-align: center;
-  margin-bottom: 8px;
-}
-.after-text b { color: var(--gold); }
-#raid-tray { margin-bottom: 6px; background: var(--panel); border: 2px dashed var(--border); border-radius: 10px; padding: 6px; }
-.tray-hint { text-align: center; color: var(--dim); font-size: 11.5px; margin-bottom: 6px; }
-#btn-advance { display: block; margin: 0 auto 8px; }
+#pack-slot-raid { width: 100%; max-width: 560px; display: flex; flex-direction: column; align-items: center; }
 
 /* ====== ドラッグゴースト ====== */
 #drag-ghost {

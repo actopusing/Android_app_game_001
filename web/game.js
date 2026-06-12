@@ -8,7 +8,7 @@
 if (typeof window === 'undefined') return; // Node読み込み時はUIなし
 
 const $ = sel => document.querySelector(sel);
-const SAVE_KEY = 'duckpack_save_v1';
+const SAVE_KEY = 'duckpack_save_v2';
 
 const screens = {
   title: $('#screen-title'), base: $('#screen-base'), raid: $('#screen-raid'),
@@ -30,7 +30,7 @@ const ui = {
   tab: 'sortie',
   sel: null,            // {kind:'grid',uid} | {kind:'stash',defId} | {kind:'tray',idx}
   selectedMap: 'warehouse',
-  advanceArmed: false,  // 進む前の「捨てて進む?」確認
+  overlayOpen: false,   // レイド中の漁り/カバンオーバーレイ
   newArmed: false,      // はじめからの上書き確認
 };
 
@@ -43,7 +43,7 @@ function newGameState() {
     bag: [mk('bag_big', 2, 2), mk('wood_sword', 2, 2), mk('pistol', 2, 4), mk('bread', 3, 2)],
     stash: { bread: 2, heal_potion: 1, helmet: 1 },
     market: newMarket(),
-    graves: {},   // mapId -> { depth, items: [defId] }
+    graves: {},   // mapId -> { x, y, items: [defId] }
     raid: null,
     escaped: false,
     stats: { raids: 0, extracts: 0, deaths: 0, kills: 0 },
@@ -237,9 +237,10 @@ function renderInfo() {
     const n = state.stash[ui.sel.defId] || 0;
     text.innerHTML = describeDef(ui.sel.defId, '所持数 x' + n + ' … カバンへドラッグで装備');
   } else if (ui.sel.kind === 'tray') {
-    const defId = state.raid && state.raid.tray[ui.sel.idx];
+    const tray = curTray();
+    const defId = tray && tray[ui.sel.idx];
     if (defId == null) { ui.sel = null; renderInfo(); return; }
-    text.innerHTML = describeDef(defId, '⚠️ カバンに入れずに進むと失われる');
+    text.innerHTML = describeDef(defId, 'カバンへドラッグで持ち出す。入れなかった分はこの場に残る');
   }
 }
 
@@ -341,8 +342,8 @@ function renderMaps() {
     const grave = state.graves[m.id];
     card.innerHTML =
       '<div class="m-top">' + m.icon + ' <b>' + m.name + '</b> <span class="danger">' + '☠️'.repeat(m.danger) + '</span></div>' +
-      '<div class="m-desc">' + m.desc + ' (最深部:' + m.depth + ')</div>' +
-      (grave ? '<div class="m-grave">🪦 墓標あり — 深度' + grave.depth + 'にアイテム' + grave.items.length + '個</div>' : '');
+      '<div class="m-desc">' + m.desc + ' (危険ゾーン ' + m.depth + '段階)</div>' +
+      (grave ? '<div class="m-grave">🪦 墓標あり — アイテム' + grave.items.length + '個が落ちている</div>' : '');
     wrap.appendChild(card);
   }
   const hasWeapon = state.bag.some(it => CATALOG[it.defId].type === 'weapon');
@@ -506,144 +507,146 @@ function exchange(cur, amt, dir) {
   renderFx();
 }
 
-/* ============ レイド ============ */
+/* ============ レイド(トップダウン探索) ============ */
+let hudTimer = null;
+
 function startRaid(mapId) {
   const lo = curLoadout();
   if (lo.weapons.length === 0) { toast('⚠️ 武器をカバンに入れよう'); return; }
   const map = mapById(mapId);
   state.raid = {
-    mapId, depth: 1, hp: lo.maxHp, phase: 'choose',
-    choices: genChoices(map, 1, state.graves[mapId]),
-    tray: [], blessing: 0, afterText: '',
+    mapId, hp: lo.maxHp,
+    explore: genExplore(map, state.graves[mapId]),
+    openIdx: -1, blessing: 0,
   };
   state.stats.raids++;
   ui.sel = null;
-  ui.advanceArmed = false;
+  ui.overlayOpen = false;
   save();
-  showScreen('raid');
-  renderRaid();
+  enterRaidScreen();
+  toast('🧭 ' + map.name + 'に到着。緑の🚪が脱出ゾーンだ');
 }
 
-function renderRaid() {
+// レイド画面へ入る(出撃時・戦闘から復帰時・セーブ再開時 共通)
+function enterRaidScreen() {
+  showScreen('raid');
+  $('#raid-overlay').classList.add('hidden');
+  ui.overlayOpen = false;
+  renderRaidHUD();
+  Explore.bindOnce();
+  Explore.start(state.raid.explore, exploreApi);
+  clearInterval(hudTimer);
+  hudTimer = setInterval(() => {
+    if (state && state.raid && screens.raid.classList.contains('active')) renderRaidHUD();
+  }, 400);
+}
+
+function leaveRaidScreen() {
+  Explore.stop();
+  clearInterval(hudTimer);
+  hudTimer = null;
+}
+
+const exploreApi = {
+  getEnemyDef: id => ENEMIES[id],
+  onBattle: idx => {
+    const e = state.raid.explore.enemies[idx];
+    leaveRaidScreen();
+    save();
+    startRaidBattle(idx, e.id, e.elite, e.zone);
+  },
+  onContainer: idx => openContainer(idx),
+  onExtract: () => { leaveRaidScreen(); extraction(); },
+};
+
+function renderRaidHUD() {
   const raid = state.raid;
   if (!raid) return;
   const map = mapById(raid.mapId);
   const lo = curLoadout();
   raid.hp = Math.min(raid.hp, lo.maxHp);
-
+  const p = raid.explore.player;
+  const zone = zoneOfPos(raid.explore, map.depth, p.x, p.y);
   $('#raid-name').textContent = map.icon + ' ' + map.name;
-  $('#raid-depth').textContent = '🧭 深度 ' + raid.depth + '/' + map.depth;
+  $('#raid-zone').textContent = '☠️ ゾーン ' + zone + '/' + map.depth;
   $('#raid-day').textContent = '📅 ' + state.day + '日目';
   $('#raid-hp-fill').style.width = Math.max(0, Math.min(100, raid.hp / lo.maxHp * 100)) + '%';
   $('#raid-hp-text').textContent = '❤️ ' + Math.ceil(raid.hp) + '/' + lo.maxHp;
+}
 
-  const stage = $('#raid-stage');
-  if (raid.phase === 'choose') {
-    let html = '<div class="stage-title">進む先を選べ…</div><div class="choice-cards">';
-    raid.choices.forEach((ch, i) => {
-      let icon, label, sub, cls = '';
-      if (ch.kind === 'battle') {
-        const e = ENEMIES[ch.enemyId];
-        icon = e.icon; label = e.name; sub = '⚔️ 戦闘'; cls = 'c-battle';
-      } else if (ch.kind === 'elite') {
-        const e = ENEMIES[ch.enemyId];
-        icon = e.icon; label = e.name; sub = '💀 強敵!'; cls = 'c-elite';
-      } else if (ch.kind === 'loot') {
-        icon = '🔍'; label = '探索ポイント'; sub = '物資がありそうだ'; cls = 'c-loot';
-      } else if (ch.kind === 'event') {
-        icon = '❓'; label = '異変'; sub = '何かがある…'; cls = 'c-event';
-      } else if (ch.kind === 'exit') {
-        icon = '🚪'; label = '脱出ポイント'; sub = '戦利品を持って帰る'; cls = 'c-exit';
-      } else { // grave
-        icon = '🪦'; label = '自分の墓標'; sub = 'アイテム' + ch.count + '個を回収'; cls = 'c-grave';
-      }
-      html += '<div class="choice-card ' + cls + '" data-idx="' + i + '">' +
-        '<div class="c-icon">' + icon + '</div><div class="c-label">' + label + '</div>' +
-        '<div class="c-sub">' + sub + '</div></div>';
-    });
-    html += '</div>';
-    stage.innerHTML = html;
-  } else {
-    const final = raid.depth >= map.depth;
-    const trayHTML = raid.tray.length
-      ? raid.tray.map((id, i) => {
-          const def = CATALOG[id];
-          const selected = ui.sel && ui.sel.kind === 'tray' && ui.sel.idx === i;
-          return '<div class="tray-card' + (selected ? ' selected' : '') + '" data-idx="' + i + '">' +
-            '<div class="s-rar rar-' + def.rarity + '"></div>' +
-            '<div class="s-icon">' + def.icon + '</div><div class="s-name">' + def.name + '</div></div>';
-        }).join('')
-      : '<div class="tray-empty">持ち出すものはない</div>';
-    const advLabel = ui.advanceArmed
-      ? '⚠️ 残りを捨てて' + (final ? '脱出' : '進む')
-      : (final ? '🚪 脱出する' : '▶ 先へ進む');
-    stage.innerHTML =
-      '<div class="after-text">' + raid.afterText + '</div>' +
-      '<div id="raid-tray" class="tray">' + trayHTML + '</div>' +
-      (raid.tray.length ? '<div class="tray-hint">⬇ カバンに入れたものだけ持ち帰れる</div>' : '') +
-      '<button id="btn-advance" class="btn btn-big btn-primary">' + advLabel + '</button>';
+/* ---------- 漁り/カバンオーバーレイ ---------- */
+const OVERLAY_TITLES = { box: '📦 物資', rare: '🎁 レアな物資', grave: '🪦 自分の墓標', drop: '🎒 置いた荷物' };
+
+function curTray() {
+  const raid = state.raid;
+  if (!raid || !ui.overlayOpen || raid.openIdx < 0) return null;
+  const c = raid.explore.containers[raid.openIdx];
+  return c ? c.items : null;
+}
+
+function openContainer(idx) {
+  const raid = state.raid;
+  raid.openIdx = idx;
+  ui.overlayOpen = true;
+  ui.sel = null;
+  Explore.setPaused(true);
+  const c = raid.explore.containers[idx];
+  $('#overlay-title').textContent = OVERLAY_TITLES[c.kind] || '📦 物資';
+  $('#raid-overlay').classList.remove('hidden');
+  renderOverlay();
+  if (c.kind === 'grave') toast('🪦 置いていったアイテムを回収しよう');
+}
+
+function openBagOverlay() {
+  const raid = state.raid;
+  raid.openIdx = -1;
+  ui.overlayOpen = true;
+  ui.sel = null;
+  Explore.setPaused(true);
+  $('#overlay-title').textContent = '🎒 カバン整理';
+  $('#raid-overlay').classList.remove('hidden');
+  renderOverlay();
+}
+
+function closeOverlay() {
+  const raid = state.raid;
+  if (!raid) return;
+  // 空になったコンテナを削除(墓標が空になったら墓標自体も消す)
+  if (raid.openIdx >= 0) {
+    const c = raid.explore.containers[raid.openIdx];
+    if (c && c.items.length === 0) {
+      raid.explore.containers.splice(raid.openIdx, 1);
+      if (c.kind === 'grave') delete state.graves[raid.mapId];
+    }
   }
+  raid.openIdx = -1;
+  ui.overlayOpen = false;
+  ui.sel = null;
+  $('#raid-overlay').classList.add('hidden');
+  Explore.setPaused(false);
+  save();
+}
 
+function renderOverlay() {
+  const raid = state.raid;
+  if (!raid || !ui.overlayOpen) return;
+  const tray = curTray();
+  const trayEl = $('#raid-tray');
+  if (tray === null) {
+    trayEl.innerHTML = '<div class="tray-empty">カバンの整理と食事ができる。アイテムをカバンの外へドラッグするとその場に置く。</div>';
+  } else if (tray.length === 0) {
+    trayEl.innerHTML = '<div class="tray-empty">空っぽだ</div>';
+  } else {
+    trayEl.innerHTML = tray.map((id, i) => {
+      const def = CATALOG[id];
+      const selected = ui.sel && ui.sel.kind === 'tray' && ui.sel.idx === i;
+      return '<div class="tray-card' + (selected ? ' selected' : '') + '" data-idx="' + i + '">' +
+        '<div class="s-rar rar-' + def.rarity + '"></div>' +
+        '<div class="s-icon">' + def.icon + '</div><div class="s-name">' + def.name + '</div></div>';
+    }).join('');
+  }
   movePack('raid');
   renderPack();
-}
-
-function chooseCard(idx) {
-  const raid = state.raid;
-  const map = mapById(raid.mapId);
-  const ch = raid.choices[idx];
-  if (!ch || raid.phase !== 'choose') return;
-
-  if (ch.kind === 'battle' || ch.kind === 'elite') {
-    startRaidBattle(ch.enemyId, ch.kind === 'elite');
-    return;
-  }
-  if (ch.kind === 'exit') { extraction(); return; }
-
-  if (ch.kind === 'loot') {
-    raid.tray = rollLoot(map, lootNodeCount(raid.depth));
-    raid.afterText = '🔍 あさってみると、使えそうなものが見つかった!';
-  } else if (ch.kind === 'grave') {
-    const grave = state.graves[raid.mapId];
-    raid.tray = grave ? grave.items.slice() : [];
-    delete state.graves[raid.mapId];
-    raid.afterText = '🪦 自分の墓標だ…。置いていったアイテムを回収した。';
-  } else if (ch.kind === 'event') {
-    const ev = RAID_EVENTS.find(e => e.id === ch.evId);
-    const lo = curLoadout();
-    raid.tray = [];
-    raid.afterText = ev.icon + ' <b>' + ev.name + '</b> — ' + ev.text;
-    if (ev.heal) raid.hp = Math.min(lo.maxHp, raid.hp + ev.heal);
-    if (ev.dmg) raid.hp = Math.max(1, raid.hp - ev.dmg);
-    if (ev.loot) raid.tray = rollLoot(map, ev.loot);
-    if (ev.lootFood) raid.tray = [pickWeighted([['bread', 3], ['canned', 2], ['mre', 1]])];
-    if (ev.buff) raid.blessing = ev.buff;
-  }
-  raid.phase = 'after';
-  ui.sel = null;
-  ui.advanceArmed = false;
-  save();
-  renderRaid();
-}
-
-function advanceRaid() {
-  const raid = state.raid;
-  const map = mapById(raid.mapId);
-  if (raid.tray.length > 0 && !ui.advanceArmed) {
-    ui.advanceArmed = true;
-    toast('⚠️ まだ拾っていないアイテムがある!');
-    renderRaid();
-    return;
-  }
-  ui.advanceArmed = false;
-  if (raid.depth >= map.depth) { extraction(); return; }
-  raid.depth++;
-  raid.tray = [];
-  raid.phase = 'choose';
-  raid.choices = genChoices(map, raid.depth, state.graves[raid.mapId]);
-  ui.sel = null;
-  save();
-  renderRaid();
 }
 
 function useFood(uid) {
@@ -658,7 +661,8 @@ function useFood(uid) {
   ui.sel = null;
   toast(def.icon + ' ' + def.name + 'を食べた (HP+' + def.food.heal + ')');
   save();
-  renderRaid();
+  renderRaidHUD();
+  renderOverlay();
 }
 
 function endDay() {
@@ -667,13 +671,26 @@ function endDay() {
   save();
 }
 
+// 漁り残した墓標の中身を state.graves に書き戻す(全部回収済みなら消す)
+function syncGrave(raid) {
+  const g = raid.explore.containers.find(c => c.kind === 'grave');
+  if (g && g.items.length > 0) {
+    state.graves[raid.mapId] = { x: g.x, y: g.y, items: g.items.slice() };
+  } else if (state.graves[raid.mapId] && !g) {
+    // 開いて空にした場合は closeOverlay で削除済み。残っていたら回収済みとみなす
+    delete state.graves[raid.mapId];
+  }
+}
+
 function extraction() {
   const raid = state.raid;
   const map = mapById(raid.mapId);
+  syncGrave(raid);
   state.stats.extracts++;
   const value = state.bag.reduce((s, it) => s + rubPriceOf(it.defId), 0);
   state.raid = null;
   ui.sel = null;
+  ui.overlayOpen = false;
   endDay();
   showResult({
     emoji: '✅', title: '生還!',
@@ -688,20 +705,26 @@ function extraction() {
 function playerDeath() {
   const raid = state.raid;
   const map = mapById(raid.mapId);
+  const p = raid.explore.player;
+  syncGrave(raid);
   const split = deathSplit(state.bag);
   state.bag = split.kept;
   if (split.lostIds.length > 0) {
-    state.graves[raid.mapId] = { depth: raid.depth, items: split.lostIds };
+    // 既存の墓標(漁り残し)があれば合流させ、死んだ場所に置き直す
+    const prev = state.graves[raid.mapId];
+    const items = (prev ? prev.items : []).concat(split.lostIds);
+    state.graves[raid.mapId] = { x: p.x, y: p.y, items };
   }
   state.stats.deaths++;
   state.raid = null;
   ui.sel = null;
+  ui.overlayOpen = false;
   endDay();
   showResult({
     emoji: '☠️', title: '死亡…',
-    detail: map.name + ' 深度' + raid.depth + 'で倒れてしまった。\n\n' +
+    detail: map.name + 'で倒れてしまった。\n\n' +
       (split.lostIds.length > 0
-        ? '🪦 アイテム' + split.lostIds.length + '個をその場に落とした。\n同じマップの同じ深度に「墓標」が残る。回収しに行こう。\n'
+        ? '🪦 アイテム' + split.lostIds.length + '個をその場に落とした。\n同じマップの同じ場所に「墓標」が残る。回収しに行こう。\n'
         : 'バッグとセーフポーチの中身は無事だった。\n') +
       '💰 所持金は失わない。📅 ' + state.day + '日目になった。',
     label: '拠点に戻る',
@@ -712,15 +735,15 @@ function playerDeath() {
 /* ============ バトル ============ */
 let battle = null;
 
-function startRaidBattle(enemyId, isElite) {
+function startRaidBattle(enemyIdx, enemyId, isElite, zone) {
   const raid = state.raid;
   const pLoad = computeLoadout(state.bag, raid.blessing);
   raid.blessing = 0;
-  const eLoad = makeEnemy(enemyId, raid.depth);
+  const eLoad = makeEnemy(enemyId, zone);
   const sim = simulateBattle(pLoad, eLoad, raid.hp);
   battle = {
     events: sim.events, idx: 0, simTime: 0, speed: 1,
-    result: sim.result, pHp: sim.pHp, pLoad, eLoad, isElite, done: false,
+    result: sim.result, pHp: sim.pHp, pLoad, eLoad, isElite, enemyIdx, done: false,
     startHp: Math.min(raid.hp, pLoad.maxHp),
   };
   setupBattleUI(pLoad, eLoad);
@@ -839,17 +862,23 @@ function onBattleEnd() {
   const raid = state.raid;
   const map = mapById(raid.mapId);
   const result = battle.result;
+  const enemyIdx = battle.enemyIdx;
+  const enemy = raid.explore.enemies[enemyIdx];
   if (result === 'win') {
     state.stats.kills++;
     raid.hp = Math.max(1, battle.pHp);
-    raid.tray = rollLoot(map, battleDropCount(battle.isElite));
-    raid.afterText = '🎉 <b>' + battle.eLoad.icon + ' ' + battle.eLoad.name + 'を倒した!</b> 落とした物資を漁ろう。';
-    raid.phase = 'after';
+    enemy.alive = false;
+    // 落とした物資をその場にドロップ
+    const drops = battle.isElite
+      ? rollLootRare(map, battleDropCount(true))
+      : rollLoot(map, battleDropCount(false));
+    raid.explore.containers.push({ x: enemy.x, y: enemy.y, kind: 'drop', items: drops });
+    toast('🎉 ' + battle.eLoad.icon + ' ' + battle.eLoad.name + 'を倒した!物資を落とした');
   } else if (result === 'draw') {
     raid.hp = 1;
-    raid.tray = [];
-    raid.afterText = '🤝 死闘の末、お互いに退いた…。HPが1しか残っていない。';
-    raid.phase = 'after';
+    // お互いに退く:敵はホームに戻り、しばらく襲ってこない
+    enemy.x = enemy.hx; enemy.y = enemy.hy; enemy.cool = 8;
+    toast('🤝 死闘の末、お互いに退いた…。HPが1しか残っていない');
   } else {
     battle = null;
     playerDeath();
@@ -857,10 +886,9 @@ function onBattleEnd() {
   }
   battle = null;
   ui.sel = null;
-  ui.advanceArmed = false;
   save();
-  showScreen('raid');
-  renderRaid();
+  enterRaidScreen();
+  if (result === 'draw') Explore.calmEnemy(enemyIdx, 8);
 }
 
 /* ============ リザルト ============ */
@@ -880,7 +908,7 @@ const ghost = $('#drag-ghost');
 
 function packActive() {
   return (screens.base.classList.contains('active') && ui.tab === 'sortie') ||
-         screens.raid.classList.contains('active');
+         (screens.raid.classList.contains('active') && ui.overlayOpen);
 }
 
 function ghostRender() {
@@ -952,8 +980,10 @@ function startDrag(from, opts, x, y, pointerId) {
     drag.rot = 0;
     drag.uid = -1;
   } else { // tray
+    const tray = curTray();
+    if (!tray) { drag.active = false; return; }
     drag.trayIdx = opts.idx;
-    drag.defId = state.raid.tray[opts.idx];
+    drag.defId = tray[opts.idx];
     drag.rot = 0;
     drag.uid = -1;
   }
@@ -991,12 +1021,12 @@ function endDrag(x, y) {
         ui.sel = { kind: 'grid', uid: it.uid };
       }
     } else { // tray
-      if (state.raid && state.raid.tray[drag.trayIdx] === drag.defId) {
-        state.raid.tray.splice(drag.trayIdx, 1);
+      const tray = curTray();
+      if (tray && tray[drag.trayIdx] === drag.defId) {
+        tray.splice(drag.trayIdx, 1);
         const it = newItem(drag.defId, r, c, drag.rot);
         state.bag.push(it);
         ui.sel = { kind: 'grid', uid: it.uid };
-        ui.advanceArmed = false;
       }
     }
     save();
@@ -1020,7 +1050,20 @@ function stowItem(uid, quiet) {
   }
   state.bag = state.bag.filter(i => i.uid !== uid);
   if (inRaid()) {
-    state.raid.tray.push(it.defId);
+    const tray = curTray();
+    if (tray) {
+      tray.push(it.defId);
+    } else {
+      // カバン整理オーバーレイ中 → プレイヤーの足元に「置いた荷物」を作る
+      const ex = state.raid.explore;
+      const p = ex.player;
+      let dropC = ex.containers.find(c => c.kind === 'drop' && Math.hypot(c.x - p.x, c.y - p.y) < 1.0);
+      if (!dropC) {
+        dropC = { x: p.x, y: p.y, kind: 'drop', items: [] };
+        ex.containers.push(dropC);
+      }
+      dropC.items.push(it.defId);
+    }
     if (!quiet) toast(def.icon + ' ' + def.name + ' をその場に置いた');
   } else {
     state.stash[it.defId] = (state.stash[it.defId] || 0) + 1;
@@ -1032,8 +1075,12 @@ function stowItem(uid, quiet) {
 }
 
 function renderCurrent() {
-  if (screens.raid.classList.contains('active')) renderRaid();
-  else if (screens.base.classList.contains('active')) renderBase();
+  if (screens.raid.classList.contains('active')) {
+    renderRaidHUD();
+    if (ui.overlayOpen) renderOverlay();
+  } else if (screens.base.classList.contains('active')) {
+    renderBase();
+  }
 }
 
 /* ---------- ポインター操作(タップ=選択 / ドラッグ=移動) ---------- */
@@ -1179,10 +1226,9 @@ $('#fx-rows').addEventListener('click', e => {
   exchange(btn.dataset.cur, +btn.dataset.amt, btn.dataset.dir);
 });
 
-$('#raid-stage').addEventListener('click', e => {
-  const card = e.target.closest('.choice-card');
-  if (card) { chooseCard(+card.dataset.idx); return; }
-  if (e.target.closest('#btn-advance')) advanceRaid();
+$('#btn-overlay-close').addEventListener('click', closeOverlay);
+$('#btn-bag-toggle').addEventListener('click', () => {
+  if (inRaid() && !ui.overlayOpen) openBagOverlay();
 });
 
 $('#btn-speed').addEventListener('click', () => {
@@ -1207,8 +1253,7 @@ function enterGame() {
   ui.sel = null;
   if (state.raid) {
     // レイド途中のセーブから再開
-    showScreen('raid');
-    renderRaid();
+    enterRaidScreen();
   } else {
     showScreen('base');
     setTab('sortie');
@@ -1242,7 +1287,19 @@ window.addEventListener('resize', () => {
   if (packActive()) renderGrid();
 });
 
+// レイド途中の進行を取りこぼさないように保存
+window.addEventListener('beforeunload', () => { if (state) save(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && state) save();
+});
+
 /* ---------- 起動 ---------- */
 $('#btn-continue').disabled = !loadSave();
+
+// デバッグ/テスト用フック(E2Eテストから状態を覗くために使う)
+window.__dbg = {
+  get state() { return state; },
+  save, renderCurrent,
+};
 
 })();
