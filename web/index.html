@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1a1423">
-<title>カバンバトル - Backpack Brawl</title>
+<title>カバンバトル:ダッコフからの脱出</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,61 +12,104 @@
 <!-- ============ タイトル画面 ============ -->
 <div id="screen-title" class="screen active">
   <div class="title-box">
-    <div class="title-logo">🎒</div>
+    <div class="title-logo">🎒🦆</div>
     <h1>カバンバトル</h1>
-    <p class="subtitle">アイテムを詰めて、自動で戦え!</p>
-    <button id="btn-start" class="btn btn-big btn-primary">ゲームスタート</button>
+    <p class="subtitle">〜ダッコフからの脱出〜</p>
+    <button id="btn-continue" class="btn btn-big btn-primary">つづきから</button>
+    <button id="btn-new" class="btn btn-big">はじめから</button>
     <button id="btn-howto" class="btn btn-big">遊び方</button>
   </div>
   <div id="howto" class="howto hidden">
     <h2>遊び方</h2>
     <ul>
-      <li>🛒 <b>準備フェーズ</b>:ゴールドでアイテムを買って、カバンの中に配置しよう。</li>
-      <li>👜 <b>バッグ</b>を置いたマスにだけ、武器や防具を置けるよ。</li>
-      <li>🔄 アイテムをタップで選択 →「回転」ボタンで回転。ドラッグ中は <b>Rキー</b> か <b>もう1本の指でタップ</b> でも回転。</li>
-      <li>✨ <b>シナジー</b>:砥石や手袋などは「隣接」する武器・防具を強化する!配置が勝負のカギ。</li>
-      <li>⚔️ <b>バトル</b>は自動で進行。武器はクールダウンごとに攻撃する。</li>
-      <li>🏆 <b>10勝で優勝!</b> ただし <b>3敗</b> するとゲームオーバー…。</li>
-      <li>💰 不要なアイテムはショップへドラッグして売却できる。</li>
+      <li>🎒 <b>出撃準備</b>:倉庫のアイテムをカバンにドラッグして配置。<b>バッグ</b>のマスにだけ装備を置ける。</li>
+      <li>✨ <b>シナジー</b>:砥石・スコープなどは「隣接」する武器・防具を強化。配置が勝負のカギ!</li>
+      <li>🧭 <b>レイド</b>:マップを選んで出撃。進む先を選びながら奥へ。戦闘は自動で進む。</li>
+      <li>🚪 拾った物資はカバンに入れて<b>脱出ポイント</b>から持ち帰る。深く潜るほど敵は強く、物資は豪華に。</li>
+      <li>☠️ <b>死ぬと</b>カバンの中身をその場に落とす(🪦墓標)。同じマップに行けば回収できる。<b>セーフポーチ</b>の上のアイテムだけは失わない。</li>
+      <li>🏪 <b>マーケット</b>:持ち帰った戦利品を売って稼ごう。価格は需要と供給で毎日変動!ニュースを読んで安く買い、高く売れ。</li>
+      <li>💱 <b>両替</b>:通貨は₽・$・€の3種類。為替レートも毎日動くので、為替で儲けることも。</li>
+      <li>🎫 最終目標は<b>脱出チケット</b>の購入。大金を貯めてダッコフから脱出しよう!</li>
+      <li>🔄 アイテムはタップで選択→「回転」。ドラッグ中は<b>Rキー</b>か<b>2本目の指でタップ</b>でも回転。</li>
     </ul>
     <button id="btn-howto-close" class="btn">とじる</button>
   </div>
 </div>
 
-<!-- ============ 準備フェーズ ============ -->
-<div id="screen-prep" class="screen">
+<!-- ============ 拠点画面 ============ -->
+<div id="screen-base" class="screen">
   <div class="topbar">
-    <span class="stat" id="ui-round">ラウンド 1</span>
-    <span class="stat" id="ui-lives">❤️ 3</span>
-    <span class="stat" id="ui-wins">🏆 0</span>
-    <span class="stat gold" id="ui-gold">💰 12</span>
+    <span class="stat" id="ui-day">📅 1日目</span>
+    <span class="stat gold" id="ui-rub">₽15,000</span>
+    <span class="stat usd" id="ui-usd">$0</span>
+    <span class="stat eur" id="ui-eur">€0</span>
+  </div>
+  <div class="tabbar">
+    <button class="tab-btn active" data-tab="sortie">🎒 出撃準備</button>
+    <button class="tab-btn" data-tab="market">🏪 マーケット</button>
+    <button class="tab-btn" data-tab="fx">💱 両替</button>
   </div>
 
-  <div class="prep-main">
-    <div id="grid-wrap">
-      <div id="grid"></div>
-    </div>
-
-    <div id="info-bar">
-      <div id="info-text">アイテムをタップすると詳細を表示</div>
-      <div id="info-actions" class="hidden">
-        <button id="btn-rotate" class="btn btn-small">🔄 回転</button>
-        <button id="btn-sell" class="btn btn-small btn-danger">💰 売却</button>
+  <!-- 出撃準備タブ -->
+  <div id="tab-sortie" class="tab-pane">
+    <div id="pack-slot-base">
+      <!-- パックパネル(カバン+情報バー)。レイド画面と共用 -->
+      <div id="pack-panel">
+        <div id="grid-wrap"><div id="grid"></div></div>
+        <div id="info-bar">
+          <div id="info-text"></div>
+          <div id="info-actions" class="hidden">
+            <button id="btn-rotate" class="btn btn-small">🔄 回転</button>
+            <button id="btn-use" class="btn btn-small hidden">🍞 使う</button>
+            <button id="btn-stow" class="btn btn-small">📥 しまう</button>
+          </div>
+        </div>
+        <div id="summary-bar"></div>
       </div>
     </div>
 
-    <div id="summary-bar"></div>
-
-    <div id="shop">
-      <div class="shop-head">
-        <span>🛒 ショップ</span>
-        <span id="sell-hint">(ここにドラッグで売却)</span>
-        <button id="btn-reroll" class="btn btn-small">🎲 更新 1G</button>
-      </div>
-      <div id="shop-items"></div>
+    <div id="stash" class="panel">
+      <div class="panel-head">📦 倉庫 <span class="panel-hint">(カバンへドラッグで装備)</span></div>
+      <div id="stash-cards"></div>
     </div>
 
-    <button id="btn-fight" class="btn btn-big btn-primary">⚔️ 戦闘開始!</button>
+    <div id="map-select" class="panel">
+      <div class="panel-head">🗺️ 出撃先</div>
+      <div id="map-cards"></div>
+      <div id="sortie-warn" class="warn-text"></div>
+      <button id="btn-sortie" class="btn btn-big btn-primary">🧭 出撃する!</button>
+    </div>
+  </div>
+
+  <!-- マーケットタブ -->
+  <div id="tab-market" class="tab-pane hidden">
+    <div id="news-bar" class="panel"></div>
+    <div id="ticket-row" class="panel"></div>
+    <div id="market-list" class="panel"></div>
+  </div>
+
+  <!-- 両替タブ -->
+  <div id="tab-fx" class="tab-pane hidden">
+    <div id="fx-wallet" class="panel"></div>
+    <div id="fx-rows"></div>
+    <div id="fx-note" class="warn-text"></div>
+  </div>
+</div>
+
+<!-- ============ レイド画面 ============ -->
+<div id="screen-raid" class="screen">
+  <div class="topbar">
+    <span class="stat" id="raid-name">🏚️ 廃倉庫街</span>
+    <span class="stat" id="raid-depth">🧭 深度 1/6</span>
+    <span class="stat" id="raid-day">📅 1日目</span>
+  </div>
+  <div id="raid-hp" class="bar hp-bar">
+    <div class="bar-fill hp-fill" id="raid-hp-fill"></div>
+    <span class="bar-text" id="raid-hp-text"></span>
+  </div>
+  <div class="raid-main">
+    <div id="raid-stage"></div>
+    <div id="pack-slot-raid"></div>
   </div>
 </div>
 
@@ -105,13 +148,14 @@
     <div id="result-emoji">⚔️</div>
     <h1 id="result-title">勝利!</h1>
     <p id="result-detail"></p>
-    <button id="btn-next" class="btn btn-big btn-primary">次のラウンドへ</button>
-    <button id="btn-restart" class="btn btn-big hidden">もう一度あそぶ</button>
+    <button id="btn-result" class="btn btn-big btn-primary">拠点に戻る</button>
   </div>
 </div>
 
 <div id="drag-ghost" class="hidden"></div>
+<div id="toast"></div>
 
+<script src="engine.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
